@@ -13,14 +13,12 @@ from awscli.customizations.credential_daemon.messages import (
 from awscli.customizations.credential_daemon.storage import lines
 from awscli.customizations.credential_daemon.storage.decide import (
     Decision,
-    files_without_setting,
 )
 from awscli.customizations.credential_daemon.storage.presence import (
     DaemonAvailability,
 )
 from awscli.customizations.credential_daemon.storage.profiles import (
     decide_profile,
-    read_target,
 )
 from awscli.customizations.credential_daemon.storage.values import (
     CREDENTIAL_STORAGE,
@@ -173,19 +171,6 @@ class CredentialStorage:
             # Ctrl-D stops the command as Ctrl-C does (exit 130), before
             # anything is signed in or saved.
             raise KeyboardInterrupt from None
-
-    def files_choice(self, profile_name):
-        """Files for ``profile_name``, without reading the setting or
-        asking: for aws signup."""
-        # aws signup can't sign in through the credential daemon (it can't
-        # ask Sign-In to create an account), so AWS_CREDENTIAL_STORAGE and
-        # credential_storage never decide or refuse it. For example, with
-        # AWS_CREDENTIAL_STORAGE=deamon (a typo), aws signup --profile dev
-        # signs in with files and prints nothing about it, where aws login
-        # refuses the typo.
-        target = read_target(self._session, profile_name, self._environ)
-        decision = files_without_setting(target)
-        return Choice(decision, decision.storage, decision.source)
 
     def values_for_write(self, choice):
         """The ``WritePlan`` for ``choice``'s new answer, in the section
