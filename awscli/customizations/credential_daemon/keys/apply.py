@@ -25,7 +25,17 @@ class Step(enum.Enum):
     """A step of ``store_then_point``."""
 
     STORE = 'store'
+    CHECK = 'check'
     POINTER_WRITE = 'pointer write'
+
+
+class CheckFailed(Exception):
+    """Raised by a ``store_then_point`` check that failed, with the
+    ``error`` that says why."""
+
+    def __init__(self, error):
+        super().__init__(error)
+        self.error = error
 
 
 @dataclass(frozen=True)
@@ -60,13 +70,19 @@ def send(store, action, key_id, secret, region):
         store.replace(action.name, key_id, secret, region, action.device)
 
 
-def store_then_point(store, writer, facts, action, typed):
+def store_then_point(store, writer, facts, action, typed, check=None):
     """For one profile, ``facts`` (``profile_keys.KeyFacts``): send the
     pair ``typed`` (``typed.Typed``) as ``action`` says, with the
     profile's region; then, for a ``Store``, write ``credential_daemon`` to
     the profile in the config file with ``writer`` (``ConfigFileWriter``).
     Returns the ``Applied``. Removing the old keys from the files is left
-    to the caller, after this returns ok."""
+    to the caller, after this returns ok.
+
+    ``check``, when given, is called with no arguments after the send and
+    before the pointer write. A ``CheckFailed`` it raises stops there, as
+    ``Applied(Step.CHECK, error)`` with the ``CheckFailed``'s ``error``,
+    and nothing is written. The keys sent stay stored, as after a failed
+    pointer write."""
     key_id = typed.key_id
     if isinstance(action, Store) and action.key_id is not None:
         # Only a new secret was typed: it goes with the profile's current
@@ -76,6 +92,13 @@ def store_then_point(store, writer, facts, action, typed):
         send(store, action, key_id, typed.secret, facts.region)
     except KeysStoreError as e:
         return Applied(Step.STORE, e)
+    if check is not None:
+        # Before the pointer write, so a check that fails leaves no profile
+        # naming keys that don't work.
+        try:
+            check()
+        except CheckFailed as e:
+            return Applied(Step.CHECK, e.error)
     if isinstance(action, Store):
         values = {
             # aws configure's section for the profile: keys_action stores
