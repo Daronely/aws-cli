@@ -541,11 +541,11 @@ class TestConnecting:
 
         def answer(progress):
             answers.append(progress)
-            time.sleep(max(0, deadline - time.monotonic()) + 0.05)
+            # 0.35s from the step is always past the client's 0.3s deadline.
+            time.sleep(0.35)
             return {'selection': 'x'}
 
         with flooding_daemon(path):
-            deadline = time.monotonic() + 0.3
             error, _ = finishes_within(
                 SCRIPTED_CALL_TIMEOUT,
                 lambda: client._call(
