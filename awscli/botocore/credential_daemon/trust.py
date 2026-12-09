@@ -9,9 +9,14 @@ import stat
 import struct
 import sys
 
-from botocore.credential_daemon.discovery import _not_running, _untrusted
+from botocore.credential_daemon.discovery import (
+    _not_running,
+    _unchecked,
+    _untrusted,
+)
 from botocore.credential_daemon.host import Host
 from botocore.credential_daemon.text import _os_error, strip_control_characters
+from botocore.exceptions import CredentialDaemonNotRunningError
 
 # The AWS credential daemon's own system socket paths, on Linux and on
 # macOS. A link at ~/.aws/credential-daemon.sock can point at one;
@@ -89,8 +94,15 @@ def check_socket(path):
     Returns the resolved path, which is the one to dial, and the socket
     file's owner. Raises ``CredentialDaemonUntrustedSocketError`` if
     another user could own or replace the socket or the caller can't check
-    a folder on the way, and ``CredentialDaemonNotRunningError`` if no
-    socket is there, as a failed connect would.
+    it or a folder on the way, and ``CredentialDaemonNotRunningError`` if
+    no socket is there, as a failed connect would.
+
+    Resolving and looking at the path give NOT_RUNNING only when a file or
+    folder on it is missing (``ENOENT``, ``ENOTDIR``) or the path holds a
+    NUL. Any other ``OSError``, such as ``EACCES`` from a folder the caller
+    can't search or ``ELOOP`` from a link loop in a folder on the way,
+    gives UNTRUSTED_SOCKET. So does a link left at the resolved path, such
+    as a socket path that links to itself.
 
     1. Every symbolic link in the path is resolved.
     2. At a system location (``system_socket_paths``), the socket's own
@@ -112,14 +124,17 @@ def check_socket(path):
     """
     shown = strip_control_characters(path)
     # No socket is NOT_RUNNING whoever the caller is, so a machine without
-    # the credential daemon gets the not-running error, not a trust error.
+    # the credential daemon gets the not-running error (_unchecked).
     try:
         canon = os.path.realpath(path)
         sock_st = os.lstat(canon)
     except (OSError, ValueError) as e:
-        reason = _os_error(e) if isinstance(e, OSError) else str(e)
-        raise _not_running(shown, reason) from e
+        raise _unchecked(shown, e) from e
     shown = shown_socket(path, canon)
+    if stat.S_ISLNK(sock_st.st_mode):
+        # A link realpath couldn't resolve (a loop such as d.sock ->
+        # d.sock), or one swapped in after it: not trusted.
+        raise _untrusted(shown, 'it\'s a link that can\'t be resolved')
     if not stat.S_ISSOCK(sock_st.st_mode):
         raise _not_running(shown, 'it isn\'t a socket')
     if not (sys.platform.startswith('linux') or sys.platform == 'darwin'):
@@ -188,7 +203,8 @@ def check_socket_folders(path):
     at the first folder that isn't there yet, such as the folder of a
     daemon that hasn't started: a client checks the rest when it uses the
     socket. Raises ``CredentialDaemonUntrustedSocketError`` if a folder
-    fails.
+    fails or can't be checked, and ``CredentialDaemonNotRunningError`` if
+    the path holds a NUL.
     """
     shown = strip_control_characters(path)
     if not (sys.platform.startswith('linux') or sys.platform == 'darwin'):
@@ -199,22 +215,24 @@ def check_socket_folders(path):
     try:
         canon = os.path.realpath(path)
     except (OSError, ValueError) as e:
-        reason = _os_error(e) if isinstance(e, OSError) else str(e)
-        raise _not_running(shown, reason) from e
+        raise _unchecked(shown, e) from e
     shown = shown_socket(path, canon)
     _check_folders(shown, os.path.dirname(canon), euid, missing_ok=True)
 
 
 def _check_folders(shown, canon_dir, euid, missing_ok=False):
-    # Every folder from / down to the resolved canon_dir, not following
-    # links (check_socket step 3). With missing_ok, the walk stops at the
-    # first folder that isn't there.
+    # check_socket step 3, from / down to canon_dir. With missing_ok, only
+    # a missing folder (NOT_RUNNING) ends the walk.
     folder = '/'
     for name in [''] + [part for part in canon_dir.split('/') if part]:
         folder = os.path.join(folder, name)
-        if missing_ok and not os.path.lexists(folder):
-            return
-        _check_folder(shown, folder, _lstat_folder(shown, folder), euid)
+        try:
+            st = _lstat_folder(shown, folder)
+        except CredentialDaemonNotRunningError:
+            if missing_ok:
+                return
+            raise
+        _check_folder(shown, folder, st, euid)
 
 
 def _lstat_folder(shown, folder):
@@ -223,13 +241,9 @@ def _lstat_folder(shown, folder):
     # isn't a folder, can't be checked, so it isn't trusted.
     try:
         st = os.lstat(folder)
-    except (FileNotFoundError, NotADirectoryError) as e:
-        raise _not_running(shown, _os_error(e)) from e
     except OSError as e:
-        raise _untrusted(
-            shown,
-            f'the folder {strip_control_characters(folder)} can\'t be '
-            f'checked: {_os_error(e)}',
+        raise _unchecked(
+            shown, e, f'the folder {strip_control_characters(folder)}'
         ) from e
     # The path was resolved first, so a link here is one realpath left
     # (a link to itself) or one swapped in after it, e.g. ~/.aws replaced
