@@ -5,7 +5,7 @@
 import re
 
 from botocore.credential_daemon.text import strip_control_characters
-from botocore.exceptions import InvalidConfigError
+from botocore.exceptions import CredentialDaemonInvalidConfigError
 from botocore.utils import SSO_ROLE_CONFIG_VARS
 
 CREDENTIAL_DAEMON_KEY = 'credential_daemon'
@@ -37,8 +37,9 @@ def is_valid_credential_name(name):
 def credential_daemon_value(profile_name, profile_config):
     """Return the profile's ``credential_daemon``, or None.
 
-    Raises ``InvalidConfigError`` if it isn't a valid credential name. An
-    indented line after the key makes the value a dict, not a string.
+    Raises ``CredentialDaemonInvalidConfigError`` if it isn't a valid
+    credential name. An indented line after the key makes the value a dict,
+    not a string.
     """
     name = profile_config.get(CREDENTIAL_DAEMON_KEY)
     if name is None:
@@ -49,7 +50,7 @@ def credential_daemon_value(profile_name, profile_config):
     # quietly fall through to other credentials, which the profile asked
     # not to use.
     if not isinstance(name, str):
-        raise InvalidConfigError(
+        raise CredentialDaemonInvalidConfigError(
             error_msg=(
                 f'The {CREDENTIAL_DAEMON_KEY} in profile '
                 f'"{strip_control_characters(profile_name)}" is '
@@ -58,7 +59,7 @@ def credential_daemon_value(profile_name, profile_config):
             )
         )
     if not is_valid_credential_name(name):
-        raise InvalidConfigError(
+        raise CredentialDaemonInvalidConfigError(
             error_msg=(
                 f'The {CREDENTIAL_DAEMON_KEY} '
                 f'"{strip_control_characters(name)}" in profile '
@@ -92,10 +93,10 @@ def is_sso_profile_without_role(profile_config):
 def get_credential_daemon_name(profile_name, profile_config):
     """Return the daemon credential a profile uses, or None.
 
-    Raises ``InvalidConfigError`` if the name isn't valid, or if the profile
-    also sets a key that gets credentials some other way. An SSO profile with
-    no account and no role may set those keys, since the credential daemon
-    isn't used for it.
+    Raises ``CredentialDaemonInvalidConfigError`` if the name isn't valid, or
+    if the profile also sets a key that gets credentials some other way. An
+    SSO profile with no account and no role may set those keys, since the
+    credential daemon isn't used for it.
     """
     name = credential_daemon_value(profile_name, profile_config)
     if name is None:
@@ -106,7 +107,7 @@ def get_credential_daemon_name(profile_name, profile_config):
     # SEP rule 2. web_identity_token_file is checked first: it's a second
     # credential source, even next to role_arn.
     if 'web_identity_token_file' in profile_config:
-        raise InvalidConfigError(
+        raise CredentialDaemonInvalidConfigError(
             error_msg=(
                 f'The profile "{shown}" has two credential sources, '
                 f'{CREDENTIAL_DAEMON_KEY} and web_identity_token_file. Remove '
@@ -114,7 +115,7 @@ def get_credential_daemon_name(profile_name, profile_config):
             )
         )
     if 'role_arn' in profile_config:
-        raise InvalidConfigError(
+        raise CredentialDaemonInvalidConfigError(
             error_msg=(
                 f'The profile "{shown}" contains both '
                 f'{CREDENTIAL_DAEMON_KEY} and role_arn. To assume a role with '
