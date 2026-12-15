@@ -76,6 +76,7 @@ LOGIN = 'awscli.customizations.sso.login'
 PRESENCE = 'awscli.customizations.credential_daemon.storage.presence'
 SSO_DAEMON = 'awscli.customizations.sso.credential_daemon'
 SSO_UTILS = 'awscli.customizations.sso.utils'
+ASK_MODULE = 'awscli.customizations.credential_daemon.storage.ask'
 
 ACME = '''
     [sso-session acme]
@@ -3519,7 +3520,11 @@ class TestForcedFilesReplaceAnotherCredential:
             order.extend([capsys.readouterr().out, prompt])
             return True
 
-        with mock.patch(f'{LOGIN}.do_sso_login'):
+        # A terminal, so the note and question are on stdout.
+        with (
+            mock.patch(f'{LOGIN}.do_sso_login'),
+            mock.patch(f'{ASK_MODULE}.is_a_tty', return_value=True),
+        ):
             session = Session(profile=signer)
             client = CredentialDaemonClient(
                 socket_path=fake.socket_path, timeout=SCRIPTED_CALL_TIMEOUT
@@ -3624,7 +3629,8 @@ class TestForcedFilesReplaceSavedAnswers:
     ):
         # The session's daemon is still changed to file; only dev's pointer stays.
         self.seed(fake, aws_dir, 'credential_storage = daemon\n')
-        ask, rc = sso_login(fake, answer=False)
+        with mock.patch(f'{ASK_MODULE}.is_a_tty', return_value=True):
+            ask, rc = sso_login(fake, answer=False)
         assert rc == 0
         ask.assert_called_once_with(REMOVE_POINTER_QUESTION)
         config = read_config(aws_dir)

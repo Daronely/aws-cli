@@ -444,7 +444,7 @@ class SSOStorageFlow:
                 choice, before_sign_in=before_sign_in
             )
             if note is not None:
-                uni_print(f'{note}\n')
+                self.storage.print_with_question(f'{note}\n')
                 self._files_note_printed = True
         elif choice.source is not Source.DEFAULT:
             return
