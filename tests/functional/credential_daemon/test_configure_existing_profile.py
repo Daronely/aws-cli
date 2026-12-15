@@ -773,7 +773,9 @@ class TestInterrupted:
             tags=CLI_TAGS,
             principal=DEFAULT_IAM_USER_PRINCIPAL,
         )
-        write(home, 'config', '[profile dev]\n' + POINTER)
+        # The seed's region, so the replace keeps its settings on both
+        # targets.
+        write(home, 'config', '[profile dev]\nregion = us-west-2\n' + POINTER)
         (home / 'config').chmod(0o400)
         try:
             run = configure(fake, capsys, **new_pair(output='json'))
