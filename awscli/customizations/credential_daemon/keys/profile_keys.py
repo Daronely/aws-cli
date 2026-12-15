@@ -120,9 +120,10 @@ class KeyFacts:
     from the config file and ``credentials`` from the shared credentials
     file, each None when that file has no section for the profile.
     ``config_headers`` is how many config file sections name it, such as
-    2 for both ``[default]`` and ``[profile default]``; ``config_section``
-    is the header of the one that does, as written (such as
-    ``profile dev``).
+    2 for both ``[default]`` and ``[profile default]``, and
+    ``config_key_headers`` how many of those have an access key ID or a
+    secret; ``config_section`` is the header of the one that does, as
+    written (such as ``profile dev``).
 
     ``files`` has each file (``CREDENTIALS_FILE``, ``CONFIG_FILE``) as the
     setting is written, so ``~`` shows, and ``paths`` the path the session
@@ -139,6 +140,7 @@ class KeyFacts:
     config: dict = None
     credentials: dict = None
     config_headers: int = 0
+    config_key_headers: int = 0
     config_section: str = None
     files: dict = field(default_factory=dict)
     paths: dict = field(default_factory=dict)
@@ -407,6 +409,12 @@ def _from_files(profile_name, files, paths, check_writer=True):
         config=profiles.get(profile_name),
         credentials=credentials.get(profile_name),
         config_headers=len(headers),
+        config_key_headers=sum(
+            1
+            for header in headers
+            if ACCESS_KEY_ID_KEY in config[header]
+            or SECRET_ACCESS_KEY_KEY in config[header]
+        ),
         config_section=config_section,
         files=files,
         paths=paths,
@@ -428,6 +436,9 @@ def _uneditable(facts):
     pair = facts.used_pair
     if pair is None:
         return frozenset()
+    if pair.section is None:
+        # Two config sections for the profile: no one section to edit.
+        return frozenset({pair.file})
     try:
         ConfigFileWriter().remove_options(
             pair.names,

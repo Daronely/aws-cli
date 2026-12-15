@@ -467,11 +467,15 @@ class TypedKeys(CredentialDaemonCommandSupport):
             # Such as a read-only file, or a section the writer can't
             # edit: the keys are stored and the profile points at them, so
             # only the removal is left.
-            _print_error(keys_not_removed_error(where, _not_removed(e)))
-            return 1
+            return self._removal_failed(facts, delete, e)
         for note in (delete.note, *delete.also):
             uni_print(f'{keys_note(*note)}\n')
         return 0
+
+    def _removal_failed(self, facts, delete, error):
+        where = keys_where(facts.files[delete.file], delete.section)
+        _print_error(keys_not_removed_error(where, _not_removed(error)))
+        return 1
 
     def _why_keep(self, facts, action, delete):
         # Read the files again before removing anything. The pointer has
