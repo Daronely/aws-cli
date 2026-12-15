@@ -636,6 +636,7 @@ class TestMoveBackToFiles:
         assert fake.credential('keys.dev') is not None
         assert calls(fake, 'credential/remove') == []
 
+    @pytest.mark.fake_only
     def test_an_old_token_next_to_the_new_keys_keeps_the_copy(
         self, fake, home, capsys
     ):
@@ -656,6 +657,7 @@ class TestMoveBackToFiles:
         assert fake.credential('keys.dev') is not None
         assert calls(fake, 'credential/remove') == []
 
+    @pytest.mark.fake_only
     def test_an_old_token_ahead_of_a_new_one_keeps_the_copy(
         self, fake, home, capsys
     ):
@@ -678,6 +680,7 @@ class TestMoveBackToFiles:
         assert fake.credential('keys.dev') is not None
         assert calls(fake, 'credential/remove') == []
 
+    @pytest.mark.fake_only
     def test_an_old_token_ahead_of_the_kept_one_keeps_the_copy(
         self, fake, home, capsys
     ):
@@ -772,6 +775,7 @@ class TestMoveBackToFiles:
         assert fake.credential('keys.dev') is not None
         assert calls(fake, 'credential/remove') == []
 
+    @pytest.mark.fake_only
     @skip_if_root('root writes read-only files')
     def test_a_read_only_config_file_names_a_token_left_too(
         self, fake, home, capsys
